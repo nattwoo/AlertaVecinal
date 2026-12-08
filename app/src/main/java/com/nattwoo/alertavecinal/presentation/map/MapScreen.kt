@@ -1,0 +1,372 @@
+package com.nattwoo.alertavecinal.presentation.map
+
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.WifiOff
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import com.google.android.gms.maps.CameraUpdateFactory
+import com.google.android.gms.maps.model.CameraPosition
+import com.google.android.gms.maps.model.LatLng
+import com.google.maps.android.compose.Circle
+import com.google.maps.android.compose.GoogleMap
+import com.google.maps.android.compose.MapProperties
+import com.google.maps.android.compose.MapUiSettings
+import com.google.maps.android.compose.Marker
+import com.google.maps.android.compose.MarkerState
+import com.google.maps.android.compose.rememberCameraPositionState
+import com.nattwoo.alertavecinal.domain.model.IncidentCategory
+import com.nattwoo.alertavecinal.domain.model.IncidentReport
+import com.nattwoo.alertavecinal.presentation.components.RetroBadge
+import com.nattwoo.alertavecinal.presentation.components.RetroChip
+import com.nattwoo.alertavecinal.presentation.components.RetroIconButton
+import com.nattwoo.alertavecinal.presentation.components.RetroWindow
+import com.nattwoo.alertavecinal.presentation.components.dottedBackground
+import com.nattwoo.alertavecinal.presentation.components.retroBox
+import com.nattwoo.alertavecinal.presentation.theme.Retro
+import com.nattwoo.alertavecinal.presentation.util.MarkerIcons
+import com.nattwoo.alertavecinal.presentation.util.badgeColor
+import com.nattwoo.alertavecinal.presentation.util.formatDistance
+import com.nattwoo.alertavecinal.presentation.util.label
+import com.nattwoo.alertavecinal.presentation.util.shortLabel
+import com.nattwoo.alertavecinal.presentation.util.timeAgo
+import kotlinx.coroutines.launch
+import kotlin.math.log2
+
+private val LOCATION_PERMISSIONS = arrayOf(
+    Manifest.permission.ACCESS_FINE_LOCATION,
+    Manifest.permission.ACCESS_COARSE_LOCATION,
+)
+
+@Composable
+fun MapScreen(
+    onOpenDetail: (String) -> Unit,
+    onNewReport: () -> Unit,
+    onOpenSettings: () -> Unit,
+    viewModel: MapViewModel = hiltViewModel(),
+) {
+    val context = LocalContext.current
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val snackbar = remember { SnackbarHostState() }
+
+    var hasPermission by remember {
+        mutableStateOf(LOCATION_PERMISSIONS.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED })
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
+        hasPermission = result.values.any { it }
+        viewModel.onLocationPermissionResult(hasPermission)
+    }
+
+    LaunchedEffect(Unit) {
+        if (hasPermission) viewModel.onLocationPermissionResult(true) else permissionLauncher.launch(LOCATION_PERMISSIONS)
+    }
+    LaunchedEffect(Unit) {
+        viewModel.events.collect { event ->
+            when (event) {
+                is MapUiEvent.ShowMessage -> snackbar.showSnackbar(event.text)
+            }
+        }
+    }
+
+    Box(Modifier.fillMaxSize().dottedBackground()) {
+        Column(
+            Modifier
+                .fillMaxSize()
+                .systemBarsPadding()
+                .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Header(onOpenSettings)
+            when (val s = state) {
+                MapUiState.Loading -> LoadingWindow(Modifier.weight(1f))
+                is MapUiState.Ready -> {
+                    SearchField(s.query, viewModel::onQueryChange)
+                    CategoryFilters(s.selectedCategory, s.visibleCategories, viewModel::onCategorySelected)
+                    MapWindow(
+                        state = s,
+                        hasPermission = hasPermission,
+                        onMarkerClick = onOpenDetail,
+                        onRecenter = {
+                            if (hasPermission) viewModel.onLocationPermissionResult(true) else permissionLauncher.launch(LOCATION_PERMISSIONS)
+                        },
+                        modifier = Modifier.weight(1f),
+                    )
+                    s.nearest?.let { NearestBubble(it, s, onClick = { onOpenDetail(it.id) }) }
+                        ?: EmptyBubble()
+                }
+            }
+            Dock(onNewReport = onNewReport, onOpenSettings = onOpenSettings)
+        }
+        SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 110.dp))
+    }
+}
+
+@Composable
+private fun Header(onProfile: () -> Unit) {
+    val colors = Retro.colors
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text("AlertaVecinal", style = MaterialTheme.typography.headlineSmall, color = colors.ink, modifier = Modifier.weight(1f))
+        RetroIconButton(Icons.Filled.Tune, "Ajustes y perfil", onProfile, shadow = true)
+    }
+}
+
+@Composable
+private fun SearchField(query: String, onChange: (String) -> Unit) {
+    val colors = Retro.colors
+    Row(
+        Modifier.fillMaxWidth().height(46.dp).retroBox(radius = 14.dp, shadow = 3.dp).padding(horizontal = 14.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.Filled.Search, contentDescription = null, tint = colors.ink, modifier = Modifier.size(20.dp))
+        Box(Modifier.weight(1f).padding(start = 10.dp)) {
+            if (query.isEmpty()) Text("Buscar en tu zona", style = MaterialTheme.typography.bodyLarge, color = colors.inkMuted)
+            BasicTextField(
+                value = query,
+                onValueChange = onChange,
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = colors.ink),
+                cursorBrush = SolidColor(colors.ink),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CategoryFilters(
+    selected: IncidentCategory?,
+    visible: Set<IncidentCategory>,
+    onSelect: (IncidentCategory?) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        RetroChip("Todas", selected == null, onClick = { onSelect(null) })
+        IncidentCategory.entries.filter { it in visible }.forEach { category ->
+            RetroChip(category.shortLabel, selected == category, onClick = { onSelect(category) })
+        }
+    }
+}
+
+@Composable
+private fun LoadingWindow(modifier: Modifier) {
+    RetroWindow(title = "buscando tu ubicación…", modifier = modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            CircularProgressIndicator(color = Retro.colors.ink)
+        }
+    }
+}
+
+@Composable
+private fun MapWindow(
+    state: MapUiState.Ready,
+    hasPermission: Boolean,
+    onMarkerClick: (String) -> Unit,
+    onRecenter: () -> Unit,
+    modifier: Modifier,
+) {
+    val colors = Retro.colors
+    val density = LocalDensity.current.density
+    val scope = rememberCoroutineScope()
+    val centerLatLng = LatLng(state.center.latitude, state.center.longitude)
+    val zoom = (15f - log2(state.radiusKm.toFloat())).coerceIn(10f, 16f)
+    val cameraState = rememberCameraPositionState { position = CameraPosition.fromLatLngZoom(centerLatLng, zoom) }
+
+    LaunchedEffect(centerLatLng, zoom) {
+        cameraState.animate(CameraUpdateFactory.newLatLngZoom(centerLatLng, zoom))
+    }
+
+    RetroWindow(title = "mapa · radio ${state.radiusKm} km", modifier = modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxSize()) {
+            GoogleMap(
+                modifier = Modifier.fillMaxSize(),
+                cameraPositionState = cameraState,
+                properties = MapProperties(isMyLocationEnabled = hasPermission && !state.usingFallbackLocation),
+                uiSettings = MapUiSettings(zoomControlsEnabled = false, myLocationButtonEnabled = false, mapToolbarEnabled = false),
+            ) {
+                Circle(
+                    center = centerLatLng,
+                    radius = state.radiusKm * 1000.0,
+                    fillColor = colors.mapTint.copy(alpha = 0.14f),
+                    strokeColor = colors.mapTint,
+                    strokeWidth = 4f,
+                )
+                state.incidents.forEach { incident ->
+                    key(incident.id) {
+                        val position = LatLng(incident.location.latitude, incident.location.longitude)
+                        val markerState = remember(position) { MarkerState(position = position) }
+                        Marker(
+                            state = markerState,
+                            title = incident.title,
+                            snippet = "${incident.category.label} · ${incident.status.label}",
+                            icon = MarkerIcons.get(incident.status, incident.category, density),
+                            onClick = {
+                                onMarkerClick(incident.id)
+                                true
+                            },
+                        )
+                    }
+                }
+            }
+
+            if (!state.isOnline) {
+                Row(
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(10.dp)
+                        .fillMaxWidth()
+                        .retroBox(radius = 12.dp, shadow = 0.dp)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Filled.WifiOff, contentDescription = null, tint = colors.ink, modifier = Modifier.size(16.dp))
+                    Text("Sin conexión · mostrando reportes guardados", style = MaterialTheme.typography.labelMedium, color = colors.ink)
+                }
+            }
+
+            RetroIconButton(
+                icon = Icons.Filled.MyLocation,
+                contentDescription = "Centrar en mi ubicación",
+                onClick = {
+                    onRecenter()
+                    scope.launch { cameraState.animate(CameraUpdateFactory.newLatLngZoom(centerLatLng, zoom)) }
+                },
+                shadow = true,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(10.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun NearestBubble(incident: IncidentReport, state: MapUiState.Ready, onClick: () -> Unit) {
+    val colors = Retro.colors
+    val distance = state.center.distanceKmTo(incident.location)
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick),
+        verticalAlignment = Alignment.Bottom,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        AsyncImage(
+            model = incident.photoUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(44.dp)
+                .clip(CircleShape)
+                .background(colors.peach)
+                .border(2.dp, colors.ink, CircleShape),
+        )
+        Column(
+            Modifier
+                .weight(1f)
+                .clip(RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp))
+                .background(colors.surface)
+                .border(2.dp, colors.ink, RoundedCornerShape(18.dp, 18.dp, 18.dp, 4.dp))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(incident.title, style = MaterialTheme.typography.titleSmall, color = colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                "${formatDistance(distance)} · ${timeAgo(incident.createdAtMillis)} · ${incident.confirmations} confirmaciones",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.inkMuted,
+            )
+            RetroBadge(incident.status.label, incident.status.badgeColor)
+        }
+    }
+}
+
+@Composable
+private fun EmptyBubble() {
+    Text(
+        "No hay reportes en tu radio. ¡Todo tranquilo por aquí!",
+        style = MaterialTheme.typography.bodyMedium,
+        color = Retro.colors.inkMuted,
+        modifier = Modifier.fillMaxWidth().retroBox(shadow = 0.dp, radius = 18.dp).padding(14.dp),
+    )
+}
+
+@Composable
+private fun Dock(onNewReport: () -> Unit, onOpenSettings: () -> Unit) {
+    val colors = Retro.colors
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        DockButton("Mapa", Icons.Filled.Map, colors.lilac, onClick = {}, modifier = Modifier.weight(1f))
+        DockButton("Reportar", Icons.Filled.Add, colors.peach, onClick = onNewReport, modifier = Modifier.weight(1f))
+        DockButton("Ajustes", Icons.Filled.Tune, colors.surface, onClick = onOpenSettings, modifier = Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun DockButton(
+    label: String,
+    icon: ImageVector,
+    background: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier
+            .height(72.dp)
+            .retroBox(background = background, radius = 18.dp, shadow = 3.dp)
+            .clickable(role = Role.Button, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = Retro.colors.ink, modifier = Modifier.size(24.dp))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Retro.colors.ink)
+    }
+}
