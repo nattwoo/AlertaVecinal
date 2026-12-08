@@ -1,0 +1,72 @@
+rules_version = '2';
+
+// Reglas de seguridad de Firestore para AlertaVecinal.
+// - Lectura controlada: solo usuarios con sesión iniciada.
+// - Escritura restringida: solo usuarios autenticados y validando autoría.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAuthor() {
+      return signedIn() && resource.data.authorId == request.auth.uid;
+    }
+
+    function validCategory(c) {
+      return c in ['POTHOLE', 'LIGHTING', 'GARBAGE', 'WATER_LEAK', 'SECURITY'];
+    }
+
+    function changedOnly(fields) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(fields);
+    }
+
+    match /incidents/{incidentId} {
+      allow read: if signedIn();
+
+      // Crear: el autor debe ser quien está autenticado y el reporte nace Pendiente, sin votos.
+      allow create: if signedIn()
+        && request.resource.data.id == incidentId
+        && request.resource.data.authorId == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 5 && request.resource.data.title.size() <= 80
+        && request.resource.data.description is string
+        && request.resource.data.description.size() <= 500
+        && validCategory(request.resource.data.category)
+        && request.resource.data.status == 'PENDING'
+        && request.resource.data.latitude is number
+        && request.resource.data.longitude is number
+        && request.resource.data.geohash is string
+        && request.resource.data.confirmedBy.size() == 0;
+
+      // Actualizar:
+      // 1) El autor puede avanzar el estado (nunca regresarlo).
+      // 2) Cualquier otro vecino puede agregar SU voto una sola vez;
+      //    con el voto, el estado solo puede pasar de PENDING a IN_REVIEW.
+      allow update: if (
+          isAuthor()
+          && changedOnly(['status'])
+          && (
+            (resource.data.status == 'PENDING' && request.resource.data.status in ['IN_REVIEW', 'RESOLVED'])
+            || (resource.data.status == 'IN_REVIEW' && request.resource.data.status == 'RESOLVED')
+          )
+        ) || (
+          signedIn()
+          && resource.data.authorId != request.auth.uid
+          && resource.data.status != 'RESOLVED'
+          && changedOnly(['confirmedBy', 'status'])
+          && !(request.auth.uid in resource.data.confirmedBy)
+          && request.resource.data.confirmedBy.hasAll(resource.data.confirmedBy)
+          && request.resource.data.confirmedBy.size() == resource.data.confirmedBy.size() + 1
+          && request.auth.uid in request.resource.data.confirmedBy
+          && (
+            request.resource.data.status == resource.data.status
+            || (resource.data.status == 'PENDING' && request.resource.data.status == 'IN_REVIEW')
+          )
+        );
+
+      allow delete: if isAuthor();
+    }
+  }
+}
