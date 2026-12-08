@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- El tema real vive en Compose (presentation/theme). Este solo pinta la ventana. -->
+    <style name="Theme.AlertaVecinal" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/lilac_background</item>
+        <item name="android:statusBarColor">@color/lilac_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

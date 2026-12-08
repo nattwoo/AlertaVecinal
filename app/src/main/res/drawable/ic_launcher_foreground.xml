@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pin de ubicación durazno con contorno oscuro, centrado en la zona segura del ícono -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="@color/peach"
+        android:strokeColor="@color/ink"
+        android:strokeWidth="3"
+        android:pathData="M54,30C44.6,30 37,37.4 37,46.6C37,59 54,78 54,78C54,78 71,59 71,46.6C71,37.4 63.4,30 54,30Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:strokeColor="@color/ink"
+        android:strokeWidth="2.5"
+        android:pathData="M54,40.5a6,6 0,1 1,0 12a6,6 0,1 1,0 -12Z" />
+</vector>

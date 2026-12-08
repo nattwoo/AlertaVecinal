@@ -1,0 +1,3 @@
+# Agrega esta línea a tu local.properties (Android Studio ya crea uno con sdk.dir).
+# No subas local.properties a Git.
+MAPS_API_KEY=TU_CLAVE_DE_GOOGLE_MAPS
