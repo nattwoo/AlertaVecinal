@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +27,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
@@ -45,6 +47,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,6 +112,8 @@ fun MapScreen(
     val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    // Vista elegida: mapa o lista. rememberSaveable la conserva al girar la pantalla o volver del detalle.
+    var showList by rememberSaveable { mutableStateOf(false) }
 
     var hasPermission by remember {
         mutableStateOf(LOCATION_PERMISSIONS.any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED })
@@ -143,16 +148,21 @@ fun MapScreen(
                 is MapUiState.Ready -> {
                     SearchField(s.query, viewModel::onQueryChange)
                     CategoryFilters(s.selectedCategory, s.visibleCategories, viewModel::onCategorySelected)
-                    MapWindow(
-                        state = s,
-                        hasPermission = hasPermission,
-                        onMarkerClick = onOpenDetail,
-                        onRecenter = {
-                            if (hasPermission) viewModel.onLocationPermissionResult(true) else permissionLauncher.launch(LOCATION_PERMISSIONS)
-                        },
-                        modifier = Modifier.weight(1f),
-                    )
-                    ReportCarousel(s, onOpenDetail)
+                    ViewModeToggle(showList = showList, onChange = { showList = it })
+                    if (showList) {
+                        ReportListWindow(s, onOpenDetail, Modifier.weight(1f))
+                    } else {
+                        MapWindow(
+                            state = s,
+                            hasPermission = hasPermission,
+                            onMarkerClick = onOpenDetail,
+                            onRecenter = {
+                                if (hasPermission) viewModel.onLocationPermissionResult(true) else permissionLauncher.launch(LOCATION_PERMISSIONS)
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        ReportCarousel(s, onOpenDetail)
+                    }
                 }
             }
             Dock(onNewReport = onNewReport, onOpenSettings = onOpenSettings)
@@ -438,3 +448,132 @@ private fun spreadOverlapping(incidents: List<IncidentReport>): Map<String, LatL
 
 /** ~15 metros expresados en grados de latitud. */
 private const val SPREAD_DEGREES = 0.00014
+
+/** Selector Mapa / Lista con el mismo estilo que las pestañas del inicio de sesión. */
+@Composable
+private fun ViewModeToggle(showList: Boolean, onChange: (Boolean) -> Unit) {
+    val colors = Retro.colors
+    val outer = RoundedCornerShape(14.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(outer)
+            .background(colors.lilacSoft, outer)
+            .border(2.dp, colors.ink, outer)
+            .padding(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        listOf(false to "Mapa", true to "Lista").forEach { (isList, label) ->
+            val selected = isList == showList
+            val shape = RoundedCornerShape(10.dp)
+            Row(
+                Modifier
+                    .weight(1f)
+                    .height(40.dp)
+                    .clip(shape)
+                    .then(if (selected) Modifier.background(colors.surface, shape).border(2.dp, colors.ink, shape) else Modifier)
+                    .clickable(role = Role.Tab) { onChange(isList) },
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(
+                    if (isList) Icons.AutoMirrored.Filled.List else Icons.Filled.Map,
+                    contentDescription = null,
+                    tint = if (selected) colors.ink else colors.inkMuted,
+                    modifier = Modifier.size(18.dp),
+                )
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (selected) colors.ink else colors.inkMuted,
+                    modifier = Modifier.padding(start = 6.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Lista desplazable de reportes con LazyColumn: solo compone las tarjetas visibles en pantalla,
+ * así funciona igual con 5 o con 500 reportes. Usa los mismos filtros y el mismo orden que el mapa.
+ */
+@Composable
+private fun ReportListWindow(state: MapUiState.Ready, onOpenDetail: (String) -> Unit, modifier: Modifier) {
+    val colors = Retro.colors
+    RetroWindow(title = "lista · ${state.incidents.size} reportes · ${state.radiusKm} km", modifier = modifier.fillMaxWidth()) {
+        if (!state.isOnline) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .background(colors.peach)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(Icons.Filled.WifiOff, contentDescription = null, tint = colors.ink, modifier = Modifier.size(16.dp))
+                Text("Sin conexión · mostrando reportes guardados", style = MaterialTheme.typography.labelMedium, color = colors.ink)
+            }
+        }
+        if (state.incidents.isEmpty()) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    "No hay reportes con estos filtros.\nPrueba con otra categoría o amplía el radio en Ajustes.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.inkMuted,
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                items(state.incidents, key = { it.id }) { incident ->
+                    ReportListItem(incident, state, onClick = { onOpenDetail(incident.id) })
+                }
+            }
+        }
+    }
+}
+
+/** Tarjeta de un reporte en la lista: foto, título, categoría, distancia, estado y confirmaciones. */
+@Composable
+private fun ReportListItem(incident: IncidentReport, state: MapUiState.Ready, onClick: () -> Unit) {
+    val colors = Retro.colors
+    val distance = state.center.distanceKmTo(incident.location)
+    val photoShape = RoundedCornerShape(12.dp)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .retroBox(radius = 16.dp, shadow = 3.dp)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        AsyncImage(
+            model = incident.photoUrl,
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(72.dp)
+                .clip(photoShape)
+                .background(colors.lilacSoft)
+                .border(2.dp, colors.ink, photoShape),
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(incident.title, style = MaterialTheme.typography.titleSmall, color = colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(
+                "${incident.category.label} · ${formatDistance(distance)} · ${timeAgo(incident.createdAtMillis)}",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.inkMuted,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                RetroBadge(if (incident.pendingSync) "En cola" else incident.status.label, if (incident.pendingSync) colors.lilacSoft else incident.status.badgeColor)
+                Text("${incident.confirmations} confirm.", style = MaterialTheme.typography.bodySmall, color = colors.inkMuted)
+            }
+        }
+    }
+}
