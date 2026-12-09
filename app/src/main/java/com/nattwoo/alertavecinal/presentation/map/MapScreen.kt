@@ -11,6 +11,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -85,7 +88,11 @@ import com.nattwoo.alertavecinal.presentation.util.label
 import com.nattwoo.alertavecinal.presentation.util.shortLabel
 import com.nattwoo.alertavecinal.presentation.util.timeAgo
 import kotlinx.coroutines.launch
+import java.util.Locale
+import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.log2
+import kotlin.math.sin
 
 private val LOCATION_PERMISSIONS = arrayOf(
     Manifest.permission.ACCESS_FINE_LOCATION,
@@ -145,8 +152,7 @@ fun MapScreen(
                         },
                         modifier = Modifier.weight(1f),
                     )
-                    s.nearest?.let { NearestBubble(it, s, onClick = { onOpenDetail(it.id) }) }
-                        ?: EmptyBubble()
+                    ReportCarousel(s, onOpenDetail)
                 }
             }
             Dock(onNewReport = onNewReport, onOpenSettings = onOpenSettings)
@@ -228,7 +234,7 @@ private fun MapWindow(
         cameraState.animate(CameraUpdateFactory.newLatLngZoom(centerLatLng, zoom))
     }
 
-    RetroWindow(title = "mapa · radio ${state.radiusKm} km", modifier = modifier.fillMaxWidth()) {
+    RetroWindow(title = "mapa · ${state.incidents.size} reportes · ${state.radiusKm} km", modifier = modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxSize()) {
             GoogleMap(
                 modifier = Modifier.fillMaxSize(),
@@ -243,9 +249,10 @@ private fun MapWindow(
                     strokeColor = colors.mapTint,
                     strokeWidth = 4f,
                 )
+                val positions = remember(state.incidents) { spreadOverlapping(state.incidents) }
                 state.incidents.forEach { incident ->
                     key(incident.id) {
-                        val position = LatLng(incident.location.latitude, incident.location.longitude)
+                        val position = positions.getValue(incident.id)
                         val markerState = remember(position) { MarkerState(position = position) }
                         Marker(
                             state = markerState,
@@ -291,12 +298,43 @@ private fun MapWindow(
     }
 }
 
+/**
+ * Todos los reportes del filtro actual, del más cercano al más lejano, en una fila que se desliza.
+ * Así se ven todos aunque en el mapa queden encimados.
+ */
 @Composable
-private fun NearestBubble(incident: IncidentReport, state: MapUiState.Ready, onClick: () -> Unit) {
+private fun ReportCarousel(state: MapUiState.Ready, onOpenDetail: (String) -> Unit) {
+    if (state.incidents.isEmpty()) {
+        EmptyBubble()
+        return
+    }
+    LazyRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(end = 4.dp),
+    ) {
+        items(state.incidents, key = { it.id }) { incident ->
+            ReportBubble(
+                incident = incident,
+                state = state,
+                onClick = { onOpenDetail(incident.id) },
+                modifier = if (state.incidents.size == 1) Modifier.fillParentMaxWidth() else Modifier.fillParentMaxWidth(0.86f),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ReportBubble(
+    incident: IncidentReport,
+    state: MapUiState.Ready,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = Retro.colors
     val distance = state.center.distanceKmTo(incident.location)
     Row(
-        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick),
+        modifier.clickable(role = Role.Button, onClick = onClick),
         verticalAlignment = Alignment.Bottom,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -370,3 +408,33 @@ private fun DockButton(
         Text(label, style = MaterialTheme.typography.labelSmall, color = Retro.colors.ink)
     }
 }
+
+/**
+ * Si varios reportes caen en el mismo punto (por ejemplo, todos creados desde tu casa),
+ * se acomodan en un pequeño círculo de ~15 m para que cada marcador se pueda tocar al acercar el mapa.
+ * Solo cambia dónde se dibujan; las coordenadas reales del reporte no se modifican.
+ */
+private fun spreadOverlapping(incidents: List<IncidentReport>): Map<String, LatLng> {
+    val result = mutableMapOf<String, LatLng>()
+    incidents
+        .groupBy { String.format(Locale.US, "%.4f,%.4f", it.location.latitude, it.location.longitude) }
+        .values
+        .forEach { group ->
+            if (group.size == 1) {
+                val only = group.first()
+                result[only.id] = LatLng(only.location.latitude, only.location.longitude)
+            } else {
+                group.forEachIndexed { index, incident ->
+                    val angle = 2 * PI * index / group.size
+                    val lat = incident.location.latitude + SPREAD_DEGREES * cos(angle)
+                    val lng = incident.location.longitude +
+                        SPREAD_DEGREES * sin(angle) / cos(Math.toRadians(incident.location.latitude))
+                    result[incident.id] = LatLng(lat, lng)
+                }
+            }
+        }
+    return result
+}
+
+/** ~15 metros expresados en grados de latitud. */
+private const val SPREAD_DEGREES = 0.00014
