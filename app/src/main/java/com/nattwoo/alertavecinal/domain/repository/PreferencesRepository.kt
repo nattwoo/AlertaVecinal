@@ -13,4 +13,6 @@ interface PreferencesRepository {
     suspend fun setVisibleCategories(categories: Set<IncidentCategory>)
 
     suspend fun setTheme(theme: AppTheme)
+
+    suspend fun setShowResolved(show: Boolean)
 }

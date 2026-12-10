@@ -20,7 +20,8 @@ Proyecto integrador de la Unidad 4 (Persistencia de datos) de Desarrollo de Apli
 - **Nuevo reporte**: título, descripción, categoría, coordenadas GPS automáticas y foto de la cámara o de la galería. La foto se comprime a máximo 1280 px y JPEG al 75 % antes de subirla a Cloud Storage.
 - **Cola sin conexión**: si no hay internet, el reporte se guarda en Room y se envía solo cuando vuelve la conexión.
 - **Validación comunitaria**: un voto por usuario y por reporte, nunca sobre el propio. Al llegar a 5 confirmaciones el reporte pasa a **En revisión**, y el autor lo puede marcar como **Resuelto**.
-- **Ajustes con DataStore**: radio en km (1 a 10), categorías visibles y tema (sistema, claro u oscuro).
+- **Ajustes con DataStore**: radio en km (1 a 10), categorías visibles, mostrar u ocultar reportes resueltos y tema (sistema, claro u oscuro).
+- **Mapa sin saturar**: los reportes resueltos se ocultan del mapa y la lista, salvo que se activen en Ajustes.
 
 ## Arquitectura
 
@@ -158,7 +159,7 @@ En el emulador, puedes fijar una ubicación desde **Extended controls → Locati
 |---|---|
 | `CreateReportUseCaseTest` | Validación del borrador, texto limpio, cola sin conexión y sesión requerida |
 | `ConfirmIncidentUseCaseTest` | Un voto por usuario, sin votar el propio reporte, sin votar reportes resueltos |
-| `GetNearbyIncidentsUseCaseTest` | Filtro por radio (Haversine), categorías ocultas, filtro del mapa y orden por distancia |
+| `GetNearbyIncidentsUseCaseTest` | Filtro por radio (Haversine), categorías ocultas, resueltos ocultos por defecto, filtro del mapa y orden por distancia |
 | `SettingsViewModelTest` | Estado combinado, límites del radio, persistencia de categorías y tema, evento de cerrar sesión |
 
 Las pruebas usan repositorios falsos en memoria (`fakes/Fakes.kt`), sin Firebase ni Room.

@@ -11,6 +11,7 @@ import com.nattwoo.alertavecinal.domain.usecase.SignOutUseCase
 import com.nattwoo.alertavecinal.domain.usecase.SyncPendingReportsUseCase
 import com.nattwoo.alertavecinal.domain.usecase.ToggleCategoryVisibilityUseCase
 import com.nattwoo.alertavecinal.domain.usecase.UpdateSearchRadiusUseCase
+import com.nattwoo.alertavecinal.domain.usecase.UpdateShowResolvedUseCase
 import com.nattwoo.alertavecinal.domain.usecase.UpdateThemeUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.channels.Channel
@@ -31,6 +32,7 @@ class SettingsViewModel @Inject constructor(
     private val updateSearchRadius: UpdateSearchRadiusUseCase,
     private val toggleCategoryVisibility: ToggleCategoryVisibilityUseCase,
     private val updateTheme: UpdateThemeUseCase,
+    private val updateShowResolved: UpdateShowResolvedUseCase,
     private val syncPendingReports: SyncPendingReportsUseCase,
     private val signOut: SignOutUseCase,
 ) : ViewModel() {
@@ -64,6 +66,10 @@ class SettingsViewModel @Inject constructor(
 
     fun onThemeChange(theme: AppTheme) {
         viewModelScope.launch { updateTheme(theme) }
+    }
+
+    fun onShowResolvedChange(show: Boolean) {
+        viewModelScope.launch { updateShowResolved(show) }
     }
 
     fun onSyncNow() {

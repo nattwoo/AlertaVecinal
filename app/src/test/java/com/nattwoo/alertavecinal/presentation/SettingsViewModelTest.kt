@@ -10,6 +10,7 @@ import com.nattwoo.alertavecinal.domain.usecase.SignOutUseCase
 import com.nattwoo.alertavecinal.domain.usecase.SyncPendingReportsUseCase
 import com.nattwoo.alertavecinal.domain.usecase.ToggleCategoryVisibilityUseCase
 import com.nattwoo.alertavecinal.domain.usecase.UpdateSearchRadiusUseCase
+import com.nattwoo.alertavecinal.domain.usecase.UpdateShowResolvedUseCase
 import com.nattwoo.alertavecinal.domain.usecase.UpdateThemeUseCase
 import com.nattwoo.alertavecinal.fakes.FakeAuthRepository
 import com.nattwoo.alertavecinal.fakes.FakeIncidentRepository
@@ -51,6 +52,7 @@ class SettingsViewModelTest {
             updateSearchRadius = UpdateSearchRadiusUseCase(prefs),
             toggleCategoryVisibility = ToggleCategoryVisibilityUseCase(prefs),
             updateTheme = UpdateThemeUseCase(prefs),
+            updateShowResolved = UpdateShowResolvedUseCase(prefs),
             syncPendingReports = SyncPendingReportsUseCase(incidents),
             signOut = SignOutUseCase(auth),
         )

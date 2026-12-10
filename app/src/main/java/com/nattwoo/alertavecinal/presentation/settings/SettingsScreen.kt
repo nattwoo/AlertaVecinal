@@ -26,6 +26,8 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -81,6 +83,7 @@ fun SettingsScreen(
             onRadiusChange = viewModel::onRadiusChange,
             onToggleCategory = viewModel::onToggleCategory,
             onThemeChange = viewModel::onThemeChange,
+            onShowResolvedChange = viewModel::onShowResolvedChange,
             onSyncNow = viewModel::onSyncNow,
             onSignOut = viewModel::onSignOut,
         )
@@ -95,6 +98,7 @@ private fun SettingsContent(
     onRadiusChange: (Int) -> Unit,
     onToggleCategory: (IncidentCategory) -> Unit,
     onThemeChange: (AppTheme) -> Unit,
+    onShowResolvedChange: (Boolean) -> Unit,
     onSyncNow: () -> Unit,
     onSignOut: () -> Unit,
 ) {
@@ -158,6 +162,36 @@ private fun SettingsContent(
                             ),
                         )
                     }
+                }
+            }
+
+            RetroSection {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp)
+                        .clickable(role = Role.Switch) { onShowResolvedChange(!prefs.showResolved) },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Mostrar reportes resueltos", style = MaterialTheme.typography.titleSmall, color = colors.ink)
+                        Text(
+                            "Apagado, el mapa solo muestra lo que falta por atender",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.inkMuted,
+                        )
+                    }
+                    Switch(
+                        checked = prefs.showResolved,
+                        onCheckedChange = onShowResolvedChange,
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = colors.surface,
+                            checkedTrackColor = colors.ink,
+                            uncheckedThumbColor = colors.ink,
+                            uncheckedTrackColor = colors.lilacSoft,
+                            uncheckedBorderColor = colors.ink,
+                        ),
+                    )
                 }
             }
 

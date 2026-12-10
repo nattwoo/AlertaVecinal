@@ -6,22 +6,25 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -33,15 +36,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.nattwoo.alertavecinal.domain.model.IncidentRules
 import com.nattwoo.alertavecinal.domain.model.IncidentStatus
 import com.nattwoo.alertavecinal.presentation.components.RetroBadge
 import com.nattwoo.alertavecinal.presentation.components.RetroButton
@@ -49,6 +49,7 @@ import com.nattwoo.alertavecinal.presentation.components.RetroIconButton
 import com.nattwoo.alertavecinal.presentation.components.RetroInfoRow
 import com.nattwoo.alertavecinal.presentation.components.RetroWindow
 import com.nattwoo.alertavecinal.presentation.components.dottedBackground
+import com.nattwoo.alertavecinal.presentation.components.retroBox
 import com.nattwoo.alertavecinal.presentation.theme.PixelFont
 import com.nattwoo.alertavecinal.presentation.theme.Retro
 import com.nattwoo.alertavecinal.presentation.util.badgeColor
@@ -140,14 +141,7 @@ private fun DetailContent(
                 )
             }
 
-            Text("seguimiento", style = MaterialTheme.typography.bodyLarge.copy(fontFamily = PixelFont), color = colors.ink)
-            StatusTimeline(incident.status)
-
-            Text(
-                "${incident.confirmations} vecinos confirmaron este reporte",
-                style = MaterialTheme.typography.titleSmall,
-                color = colors.ink,
-            )
+            StatusCard(incident.status, incident.confirmations)
         }
 
         Column(
@@ -184,37 +178,74 @@ private fun DetailContent(
     }
 }
 
-/** El avance del reporte se muestra como mensajes de chat. */
+/**
+ * Estado del reporte en tres pasos (Pendiente → En revisión → Resuelto) y una sola frase
+ * que dice en qué va y qué falta.
+ */
 @Composable
-private fun StatusTimeline(current: IncidentStatus) {
+private fun StatusCard(current: IncidentStatus, confirmations: Int) {
     val colors = Retro.colors
-    val bubble = RoundedCornerShape(16.dp, 16.dp, 16.dp, 4.dp)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        IncidentStatus.entries.forEach { status ->
-            val reached = status.ordinal <= current.ordinal
-            val text = when (status) {
-                IncidentStatus.PENDING -> "Reporte recibido · Pendiente"
-                IncidentStatus.IN_REVIEW -> "La comunidad lo confirmó · En revisión"
-                IncidentStatus.RESOLVED -> "¡Problema solucionado! · Resuelto"
-            }
-            val base = Modifier.widthIn(max = 300.dp).clip(bubble)
-            val styled = if (reached) {
-                base.background(if (status == current) status.badgeColor else colors.surface).border(2.dp, colors.ink, bubble)
-            } else {
-                base.drawBehind {
-                    drawRoundRect(
-                        color = colors.inkMuted,
-                        cornerRadius = CornerRadius(14.dp.toPx()),
-                        style = Stroke(width = 2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))),
+    val explanation = when (current) {
+        IncidentStatus.PENDING ->
+            "Esperando confirmaciones de vecinos: ${confirmations.coerceAtMost(IncidentRules.REVIEW_THRESHOLD)} de ${IncidentRules.REVIEW_THRESHOLD}."
+        IncidentStatus.IN_REVIEW ->
+            "La comunidad confirmó el problema ($confirmations confirmaciones). Falta que se atienda."
+        IncidentStatus.RESOLVED -> "¡Problema solucionado!"
+    }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .retroBox(radius = 18.dp, shadow = 3.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text("estado", style = MaterialTheme.typography.bodyLarge.copy(fontFamily = PixelFont), color = colors.ink)
+        Row(verticalAlignment = Alignment.Top) {
+            IncidentStatus.entries.forEachIndexed { index, status ->
+                if (index > 0) {
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .padding(top = 12.dp)
+                            .height(3.dp)
+                            .background(if (status.ordinal <= current.ordinal) colors.ink else colors.lilac),
                     )
                 }
+                StatusStep(status, current)
             }
-            Text(
-                text,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (reached) colors.ink else colors.inkMuted,
-                modifier = styled.padding(horizontal = 12.dp, vertical = 8.dp),
-            )
         }
+        Text(explanation, style = MaterialTheme.typography.bodyMedium, color = colors.ink)
+    }
+}
+
+@Composable
+private fun StatusStep(status: IncidentStatus, current: IncidentStatus) {
+    val colors = Retro.colors
+    val reached = status.ordinal <= current.ordinal
+    val isCurrent = status == current
+    Column(Modifier.width(76.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Box(
+            Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(
+                    when {
+                        isCurrent -> status.badgeColor
+                        reached -> colors.ink
+                        else -> colors.surface
+                    },
+                )
+                .border(2.dp, if (reached) colors.ink else colors.lilac, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (reached && !isCurrent) {
+                Icon(Icons.Filled.Check, contentDescription = null, tint = colors.surface, modifier = Modifier.size(16.dp))
+            }
+        }
+        Text(
+            status.label,
+            style = if (isCurrent) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
+            color = if (reached) colors.ink else colors.inkMuted,
+        )
     }
 }

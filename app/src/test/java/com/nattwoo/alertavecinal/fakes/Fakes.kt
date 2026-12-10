@@ -100,4 +100,8 @@ class FakePreferencesRepository(initial: UserPreferences = UserPreferences.DEFAU
     override suspend fun setTheme(theme: AppTheme) {
         state.value = state.value.copy(theme = theme)
     }
+
+    override suspend fun setShowResolved(show: Boolean) {
+        state.value = state.value.copy(showResolved = show)
+    }
 }

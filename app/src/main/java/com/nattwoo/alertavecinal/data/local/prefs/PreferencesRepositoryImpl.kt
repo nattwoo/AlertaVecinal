@@ -2,6 +2,7 @@ package com.nattwoo.alertavecinal.data.local.prefs
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -38,6 +39,7 @@ class PreferencesRepositoryImpl @Inject constructor(
                 theme = prefs[KEY_THEME]
                     ?.let { name -> AppTheme.entries.firstOrNull { it.name == name } }
                     ?: defaults.theme,
+                showResolved = prefs[KEY_SHOW_RESOLVED] ?: defaults.showResolved,
             )
         }
 
@@ -53,9 +55,14 @@ class PreferencesRepositoryImpl @Inject constructor(
         dataStore.edit { it[KEY_THEME] = theme.name }
     }
 
+    override suspend fun setShowResolved(show: Boolean) {
+        dataStore.edit { it[KEY_SHOW_RESOLVED] = show }
+    }
+
     private companion object {
         val KEY_RADIUS = intPreferencesKey("radius_km")
         val KEY_CATEGORIES = stringSetPreferencesKey("visible_categories")
         val KEY_THEME = stringPreferencesKey("theme")
+        val KEY_SHOW_RESOLVED = booleanPreferencesKey("show_resolved")
     }
 }

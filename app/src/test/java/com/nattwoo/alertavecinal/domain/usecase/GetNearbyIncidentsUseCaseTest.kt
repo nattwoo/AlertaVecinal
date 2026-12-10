@@ -2,6 +2,7 @@ package com.nattwoo.alertavecinal.domain.usecase
 
 import com.nattwoo.alertavecinal.domain.model.GeoLocation
 import com.nattwoo.alertavecinal.domain.model.IncidentCategory
+import com.nattwoo.alertavecinal.domain.model.IncidentStatus
 import com.nattwoo.alertavecinal.domain.model.UserPreferences
 import com.nattwoo.alertavecinal.fakes.FakeIncidentRepository
 import com.nattwoo.alertavecinal.fakes.FakePreferencesRepository
@@ -40,6 +41,19 @@ class GetNearbyIncidentsUseCaseTest {
         val result = useCase(center).first()
 
         assertEquals(listOf("medio"), result.map { it.id })
+    }
+
+    @Test
+    fun `oculta los resueltos salvo que se activen en ajustes`() = runTest {
+        val resolved = incident("resuelto", status = IncidentStatus.RESOLVED, location = GeoLocation(17.0610, -96.7253))
+        val incidents = FakeIncidentRepository(listOf(near, resolved))
+        val prefs = FakePreferencesRepository(UserPreferences.DEFAULT.copy(radiusKm = 10))
+        val useCase = GetNearbyIncidentsUseCase(incidents, prefs)
+
+        assertEquals(listOf("cerca"), useCase(center).first().map { it.id })
+
+        prefs.setShowResolved(true)
+        assertEquals(setOf("cerca", "resuelto"), useCase(center).first().map { it.id }.toSet())
     }
 
     @Test

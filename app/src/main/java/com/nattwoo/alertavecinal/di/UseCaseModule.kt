@@ -19,6 +19,7 @@ import com.nattwoo.alertavecinal.domain.usecase.SyncPendingReportsUseCase
 import com.nattwoo.alertavecinal.domain.usecase.ToggleCategoryVisibilityUseCase
 import com.nattwoo.alertavecinal.domain.usecase.UpdateIncidentStatusUseCase
 import com.nattwoo.alertavecinal.domain.usecase.UpdateSearchRadiusUseCase
+import com.nattwoo.alertavecinal.domain.usecase.UpdateShowResolvedUseCase
 import com.nattwoo.alertavecinal.domain.usecase.UpdateThemeUseCase
 import dagger.Module
 import dagger.Provides
@@ -56,6 +57,7 @@ object UseCaseModule {
     @Provides fun updateRadius(prefs: PreferencesRepository) = UpdateSearchRadiusUseCase(prefs)
     @Provides fun toggleCategory(prefs: PreferencesRepository) = ToggleCategoryVisibilityUseCase(prefs)
     @Provides fun updateTheme(prefs: PreferencesRepository) = UpdateThemeUseCase(prefs)
+    @Provides fun updateShowResolved(prefs: PreferencesRepository) = UpdateShowResolvedUseCase(prefs)
 
     @Provides fun getCurrentLocation(tracker: LocationTracker) = GetCurrentLocationUseCase(tracker)
     @Provides fun syncPending(incidents: IncidentRepository) = SyncPendingReportsUseCase(incidents)
