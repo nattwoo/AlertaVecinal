@@ -1,6 +1,7 @@
 package com.nattwoo.alertavecinal.data.remote
 
 import com.firebase.geofire.GeoFireUtils
+import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
@@ -27,7 +28,7 @@ class FirestoreIncidentDataSource @Inject constructor(
      * Escucha en tiempo real los reportes dentro del radio. Firestore no tiene consultas por distancia,
      * así que se divide el área en rangos de geohash (GeoFire) y se une el resultado de cada uno.
      */
-    fun observeNearby(center: GeoLocation, radiusKm: Double): Flow<List<IncidentDto>> = callbackFlow {
+    fun observeNearby(center: GeoLocation, radiusKm: Double): Flow<NearbySnapshot> = callbackFlow {
         val bounds = GeoFireUtils.getGeoHashQueryBounds(
             GeoFireLocation(center.latitude, center.longitude),
             radiusKm * 1000,
@@ -43,19 +44,30 @@ class FirestoreIncidentDataSource @Inject constructor(
                         return@addSnapshotListener
                     }
                     resultsByBound[index] = snapshot?.toObjects(IncidentDto::class.java).orEmpty()
-                    trySend(resultsByBound.flatten().distinctBy { it.id })
+                    // Reportes que alguien borró: hay que quitarlos también de la caché local.
+                    val removed = snapshot?.documentChanges
+                        ?.filter { it.type == DocumentChange.Type.REMOVED }
+                        ?.map { it.document.id }
+                        ?.toSet()
+                        .orEmpty()
+                    trySend(NearbySnapshot(resultsByBound.flatten().distinctBy { it.id }, removed))
                 }
         }
         awaitClose { registrations.forEach { it.remove() } }
     }
 
-    fun observeIncident(id: String): Flow<IncidentDto?> = callbackFlow {
+    fun observeIncident(id: String): Flow<IncidentSnapshot> = callbackFlow {
         val registration = incidents.document(id).addSnapshotListener { snapshot, error ->
             if (error != null) {
                 close(error)
                 return@addSnapshotListener
             }
-            trySend(snapshot?.toObject(IncidentDto::class.java))
+            trySend(
+                IncidentSnapshot(
+                    incident = snapshot?.toObject(IncidentDto::class.java),
+                    confirmedByServer = snapshot?.metadata?.isFromCache == false,
+                ),
+            )
         }
         awaitClose { registration.remove() }
     }
@@ -90,7 +102,29 @@ class FirestoreIncidentDataSource @Inject constructor(
         incidents.document(incidentId).update("status", status.name).await()
     }
 
+    suspend fun updateReport(incidentId: String, title: String, description: String, category: String) {
+        incidents.document(incidentId)
+            .update(mapOf("title" to title, "description" to description, "category" to category))
+            .await()
+    }
+
+    suspend fun deleteIncident(incidentId: String) {
+        incidents.document(incidentId).delete().await()
+    }
+
     private companion object {
         const val COLLECTION = "incidents"
     }
 }
+
+/** Lo que llega del listener del mapa: los reportes de la zona y los que se borraron. */
+data class NearbySnapshot(
+    val incidents: List<IncidentDto>,
+    val removedIds: Set<String>,
+)
+
+/** Un reporte del listener del detalle. confirmedByServer = la respuesta vino del servidor, no de la caché. */
+data class IncidentSnapshot(
+    val incident: IncidentDto?,
+    val confirmedByServer: Boolean,
+)

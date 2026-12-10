@@ -40,4 +40,14 @@ interface IncidentDao {
 
     @Query("UPDATE incidents SET pendingSync = 0, photoUrl = :photoUrl WHERE id = :id")
     suspend fun markSynced(id: String, photoUrl: String)
+
+    @Query("UPDATE incidents SET title = :title, description = :description, category = :category WHERE id = :id")
+    suspend fun updateTexts(id: String, title: String, description: String, category: String)
+
+    @Query("DELETE FROM incidents WHERE id = :id")
+    suspend fun deleteById(id: String)
+
+    /** Quita de la caché los reportes que se borraron en la nube (nunca los que siguen en cola). */
+    @Query("DELETE FROM incidents WHERE id IN (:ids) AND pendingSync = 0")
+    suspend fun deleteSyncedByIds(ids: List<String>)
 }

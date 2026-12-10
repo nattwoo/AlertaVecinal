@@ -20,4 +20,9 @@ class FirebaseStorageDataSource @Inject constructor(
         ref.putFile(Uri.fromFile(file), metadata).await()
         return ref.downloadUrl.await().toString()
     }
+
+    /** Borra la foto de un reporte. Si ya no existe, no pasa nada. */
+    suspend fun deletePhoto(authorId: String, reportId: String) {
+        runCatching { storage.reference.child("incidents/$authorId/$reportId.jpg").delete().await() }
+    }
 }

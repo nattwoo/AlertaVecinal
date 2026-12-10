@@ -1,5 +1,6 @@
 package com.nattwoo.alertavecinal.presentation.detail
 
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -22,21 +23,28 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -59,15 +67,22 @@ import com.nattwoo.alertavecinal.presentation.util.timeAgo
 @Composable
 fun DetailScreen(
     onBack: () -> Unit,
+    onEdit: (String) -> Unit,
     viewModel: DetailViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    var showDeleteDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
                 is DetailUiEvent.ShowMessage -> snackbar.showSnackbar(event.text)
+                DetailUiEvent.Deleted -> {
+                    Toast.makeText(context, "Reporte eliminado", Toast.LENGTH_SHORT).show()
+                    onBack()
+                }
             }
         }
     }
@@ -85,7 +100,36 @@ fun DetailScreen(
                 Text("No encontramos este reporte", style = MaterialTheme.typography.titleMedium, color = Retro.colors.ink)
                 RetroButton("Volver al mapa", onBack, Modifier.fillMaxWidth())
             }
-            is DetailUiState.Ready -> DetailContent(s, onBack, viewModel::confirm, viewModel::advanceStatus)
+            is DetailUiState.Ready -> DetailContent(
+                state = s,
+                onBack = onBack,
+                onConfirm = viewModel::confirm,
+                onAdvanceStatus = viewModel::advanceStatus,
+                onEdit = { onEdit(s.incident.id) },
+                onDelete = { showDeleteDialog = true },
+            )
+        }
+        if (showDeleteDialog) {
+            AlertDialog(
+                onDismissRequest = { showDeleteDialog = false },
+                title = { Text("¿Eliminar este reporte?", style = MaterialTheme.typography.titleSmall) },
+                text = {
+                    Text(
+                        "Se borrará para todos los vecinos, junto con su foto y sus confirmaciones. No se puede deshacer.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showDeleteDialog = false
+                        viewModel.delete()
+                    }) { Text("Eliminar", color = Retro.colors.danger) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDeleteDialog = false }) { Text("Cancelar", color = Retro.colors.ink) }
+                },
+                containerColor = Retro.colors.surface,
+            )
         }
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 96.dp))
     }
@@ -97,6 +141,8 @@ private fun DetailContent(
     onBack: () -> Unit,
     onConfirm: () -> Unit,
     onAdvanceStatus: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
 ) {
     val colors = Retro.colors
     val incident = state.incident
@@ -148,6 +194,31 @@ private fun DetailContent(
             Modifier.navigationBarsPadding().padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            if (state.isAuthor) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (state.canEdit) {
+                        RetroButton(
+                            text = "Editar",
+                            onClick = onEdit,
+                            background = colors.surface,
+                            icon = Icons.Filled.Edit,
+                            enabled = !state.isWorking,
+                            shadow = false,
+                            modifier = Modifier.weight(1f).height(46.dp),
+                        )
+                    }
+                    RetroButton(
+                        text = "Eliminar",
+                        onClick = onDelete,
+                        background = colors.surface,
+                        contentColor = colors.danger,
+                        icon = Icons.Filled.Delete,
+                        enabled = !state.isWorking,
+                        shadow = false,
+                        modifier = Modifier.weight(1f).height(46.dp),
+                    )
+                }
+            }
             when {
                 state.isAuthor -> state.nextStatus?.let { next ->
                     RetroButton(

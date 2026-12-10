@@ -80,6 +80,19 @@ class FakeIncidentRepository(initial: List<IncidentReport> = emptyList()) : Inci
         incidents.value = incidents.value.map { if (it.id == incidentId) it.copy(status = status) else it }
     }
 
+    val deletedIds = mutableListOf<String>()
+
+    override suspend fun updateReport(incidentId: String, title: String, description: String, category: IncidentCategory) {
+        incidents.value = incidents.value.map {
+            if (it.id == incidentId) it.copy(title = title, description = description, category = category) else it
+        }
+    }
+
+    override suspend fun deleteReport(incident: IncidentReport) {
+        deletedIds += incident.id
+        incidents.value = incidents.value.filterNot { it.id == incident.id }
+    }
+
     override suspend fun syncPendingReports(): Int = syncResult
     override fun observePendingCount(): Flow<Int> = pending
 }

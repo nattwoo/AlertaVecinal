@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nattwoo.alertavecinal.domain.usecase.ConfirmIncidentUseCase
+import com.nattwoo.alertavecinal.domain.usecase.DeleteReportUseCase
 import com.nattwoo.alertavecinal.domain.usecase.GetIncidentDetailUseCase
 import com.nattwoo.alertavecinal.domain.usecase.ObserveSessionUseCase
 import com.nattwoo.alertavecinal.domain.usecase.UpdateIncidentStatusUseCase
@@ -29,6 +30,7 @@ class DetailViewModel @Inject constructor(
     observeSession: ObserveSessionUseCase,
     private val confirmIncident: ConfirmIncidentUseCase,
     private val updateIncidentStatus: UpdateIncidentStatusUseCase,
+    private val deleteReport: DeleteReportUseCase,
 ) : ViewModel() {
 
     private val incidentId: String = checkNotNull(savedStateHandle[Routes.ARG_INCIDENT_ID])
@@ -73,6 +75,15 @@ class DetailViewModel @Inject constructor(
             updateIncidentStatus(ready.incident, next)
                 .onSuccess { _events.send(DetailUiEvent.ShowMessage("Estado actualizado a ${next.label}")) }
                 .onFailure { _events.send(DetailUiEvent.ShowMessage(it.message ?: "No se pudo actualizar")) }
+        }
+    }
+
+    fun delete() {
+        val ready = state.value as? DetailUiState.Ready ?: return
+        runWork {
+            deleteReport(ready.incident)
+                .onSuccess { _events.send(DetailUiEvent.Deleted) }
+                .onFailure { _events.send(DetailUiEvent.ShowMessage(it.message ?: "No se pudo eliminar")) }
         }
     }
 

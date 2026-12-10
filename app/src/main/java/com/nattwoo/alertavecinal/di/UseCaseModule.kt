@@ -6,6 +6,7 @@ import com.nattwoo.alertavecinal.domain.repository.IncidentRepository
 import com.nattwoo.alertavecinal.domain.repository.PreferencesRepository
 import com.nattwoo.alertavecinal.domain.usecase.ConfirmIncidentUseCase
 import com.nattwoo.alertavecinal.domain.usecase.CreateReportUseCase
+import com.nattwoo.alertavecinal.domain.usecase.DeleteReportUseCase
 import com.nattwoo.alertavecinal.domain.usecase.GetCurrentLocationUseCase
 import com.nattwoo.alertavecinal.domain.usecase.GetIncidentDetailUseCase
 import com.nattwoo.alertavecinal.domain.usecase.GetNearbyIncidentsUseCase
@@ -18,6 +19,7 @@ import com.nattwoo.alertavecinal.domain.usecase.SignUpUseCase
 import com.nattwoo.alertavecinal.domain.usecase.SyncPendingReportsUseCase
 import com.nattwoo.alertavecinal.domain.usecase.ToggleCategoryVisibilityUseCase
 import com.nattwoo.alertavecinal.domain.usecase.UpdateIncidentStatusUseCase
+import com.nattwoo.alertavecinal.domain.usecase.UpdateReportUseCase
 import com.nattwoo.alertavecinal.domain.usecase.UpdateSearchRadiusUseCase
 import com.nattwoo.alertavecinal.domain.usecase.UpdateShowResolvedUseCase
 import com.nattwoo.alertavecinal.domain.usecase.UpdateThemeUseCase
@@ -52,6 +54,12 @@ object UseCaseModule {
 
     @Provides
     fun updateStatus(incidents: IncidentRepository, auth: AuthRepository) = UpdateIncidentStatusUseCase(incidents, auth)
+
+    @Provides
+    fun updateReport(incidents: IncidentRepository, auth: AuthRepository) = UpdateReportUseCase(incidents, auth)
+
+    @Provides
+    fun deleteReport(incidents: IncidentRepository, auth: AuthRepository) = DeleteReportUseCase(incidents, auth)
 
     @Provides fun observePreferences(prefs: PreferencesRepository) = ObservePreferencesUseCase(prefs)
     @Provides fun updateRadius(prefs: PreferencesRepository) = UpdateSearchRadiusUseCase(prefs)

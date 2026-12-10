@@ -41,10 +41,20 @@ service cloud.firestore {
         && request.resource.data.confirmedBy.size() == 0;
 
       // Actualizar:
-      // 1) El autor puede avanzar el estado (nunca regresarlo).
-      // 2) Cualquier otro vecino puede agregar SU voto una sola vez;
+      // 1) El autor puede corregir título, descripción y categoría mientras está PENDING.
+      // 2) El autor puede avanzar el estado (nunca regresarlo).
+      // 3) Cualquier otro vecino puede agregar SU voto una sola vez;
       //    con el voto, el estado solo puede pasar de PENDING a IN_REVIEW.
       allow update: if (
+          isAuthor()
+          && resource.data.status == 'PENDING'
+          && changedOnly(['title', 'description', 'category'])
+          && request.resource.data.title is string
+          && request.resource.data.title.size() >= 5 && request.resource.data.title.size() <= 80
+          && request.resource.data.description is string
+          && request.resource.data.description.size() <= 500
+          && validCategory(request.resource.data.category)
+        ) || (
           isAuthor()
           && changedOnly(['status'])
           && (
@@ -66,6 +76,7 @@ service cloud.firestore {
           )
         );
 
+      // Borrar: solo el autor, en cualquier estado (la app borra también la foto en Storage).
       allow delete: if isAuthor();
     }
   }

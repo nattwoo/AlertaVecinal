@@ -8,6 +8,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.nattwoo.alertavecinal.presentation.detail.DetailScreen
+import com.nattwoo.alertavecinal.presentation.editreport.EditReportScreen
 import com.nattwoo.alertavecinal.presentation.login.LoginScreen
 import com.nattwoo.alertavecinal.presentation.map.MapScreen
 import com.nattwoo.alertavecinal.presentation.newreport.NewReportScreen
@@ -43,7 +44,16 @@ fun AppNavHost(
             route = Routes.DETAIL,
             arguments = listOf(navArgument(Routes.ARG_INCIDENT_ID) { type = NavType.StringType }),
         ) {
-            DetailScreen(onBack = { navController.popBackStack() })
+            DetailScreen(
+                onBack = { navController.popBackStack() },
+                onEdit = { id -> navController.navigate(Routes.edit(id)) },
+            )
+        }
+        composable(
+            route = Routes.EDIT,
+            arguments = listOf(navArgument(Routes.ARG_INCIDENT_ID) { type = NavType.StringType }),
+        ) {
+            EditReportScreen(onBack = { navController.popBackStack() })
         }
         composable(Routes.SETTINGS) {
             SettingsScreen(

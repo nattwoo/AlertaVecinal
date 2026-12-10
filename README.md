@@ -19,6 +19,7 @@ Proyecto integrador de la Unidad 4 (Persistencia de datos) de Desarrollo de Apli
 - **Mapa en línea y sin conexión**: marcadores con color por estado y letra por categoría, círculo con tu radio de búsqueda, filtros por categoría y búsqueda por título. Sin internet, el mapa muestra los reportes guardados en Room.
 - **Nuevo reporte**: título, descripción, categoría, coordenadas GPS automáticas y foto de la cámara o de la galería. La foto se comprime a máximo 1280 px y JPEG al 75 % antes de subirla a Cloud Storage.
 - **Cola sin conexión**: si no hay internet, el reporte se guarda en Room y se envía solo cuando vuelve la conexión.
+- **Editar y eliminar**: el autor puede corregir título, descripción y categoría mientras el reporte está Pendiente, y eliminarlo en cualquier estado (se borran el documento y la foto).
 - **Validación comunitaria**: un voto por usuario y por reporte, nunca sobre el propio. Al llegar a 5 confirmaciones el reporte pasa a **En revisión**, y el autor lo puede marcar como **Resuelto**.
 - **Ajustes con DataStore**: radio en km (1 a 10), categorías visibles, mostrar u ocultar reportes resueltos y tema (sistema, claro u oscuro).
 - **Mapa sin saturar**: los reportes resueltos se ocultan del mapa y la lista, salvo que se activen en Ajustes.
@@ -146,7 +147,7 @@ En el emulador, puedes fijar una ubicación desde **Extended controls → Locati
 
 ## Seguridad
 
-- **Firestore** (`firestore.rules`): solo usuarios con sesión leen y escriben. Al crear un reporte se valida que el autor sea quien tiene la sesión iniciada. Cada usuario puede votar una sola vez, nunca sobre su propio reporte, y el estado solo avanza.
+- **Firestore** (`firestore.rules`): solo usuarios con sesión leen y escriben. Al crear un reporte se valida que el autor sea quien tiene la sesión iniciada. Solo el autor puede editarlo (mientras está Pendiente) o eliminarlo. Cada usuario puede votar una sola vez, nunca sobre su propio reporte, y el estado solo avanza.
 - **Cloud Storage** (`storage.rules`): cada usuario solo puede escribir en su propia carpeta `incidents/{uid}/`, solo imágenes y de máximo 2 MB. Para leer hace falta haber iniciado sesión.
 
 ## Pruebas unitarias
@@ -158,6 +159,8 @@ En el emulador, puedes fijar una ubicación desde **Extended controls → Locati
 | Prueba | Qué valida |
 |---|---|
 | `CreateReportUseCaseTest` | Validación del borrador, texto limpio, cola sin conexión y sesión requerida |
+| `UpdateReportUseCaseTest` | Solo el autor edita, solo en Pendiente, con las mismas reglas de texto que al crear |
+| `DeleteReportUseCaseTest` | Solo el autor elimina, en cualquier estado |
 | `ConfirmIncidentUseCaseTest` | Un voto por usuario, sin votar el propio reporte, sin votar reportes resueltos |
 | `GetNearbyIncidentsUseCaseTest` | Filtro por radio (Haversine), categorías ocultas, resueltos ocultos por defecto, filtro del mapa y orden por distancia |
 | `SettingsViewModelTest` | Estado combinado, límites del radio, persistencia de categorías y tema, evento de cerrar sesión |

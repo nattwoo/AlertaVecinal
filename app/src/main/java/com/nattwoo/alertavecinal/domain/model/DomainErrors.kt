@@ -24,6 +24,11 @@ sealed class ConfirmError(message: String) : Exception(message) {
     data object AlreadyResolved : ConfirmError("Este reporte ya está resuelto")
 }
 
+sealed class EditError(message: String) : Exception(message) {
+    data object NotAuthor : EditError("Solo quien creó el reporte puede modificarlo o eliminarlo")
+    data object NotEditable : EditError("Solo se puede editar mientras el reporte está Pendiente")
+}
+
 sealed class StatusError(message: String) : Exception(message) {
     data object NotAuthor : StatusError("Solo quien creó el reporte puede cambiar su estado")
     data object InvalidTransition : StatusError("El estado solo puede avanzar")

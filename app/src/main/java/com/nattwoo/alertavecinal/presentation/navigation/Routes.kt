@@ -7,6 +7,9 @@ object Routes {
     const val SETTINGS = "settings"
     const val ARG_INCIDENT_ID = "incidentId"
     const val DETAIL = "detail/{$ARG_INCIDENT_ID}"
+    const val EDIT = "edit/{$ARG_INCIDENT_ID}"
 
     fun detail(incidentId: String) = "detail/$incidentId"
+
+    fun edit(incidentId: String) = "edit/$incidentId"
 }

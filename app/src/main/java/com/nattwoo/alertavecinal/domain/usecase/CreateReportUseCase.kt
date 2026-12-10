@@ -1,7 +1,6 @@
 package com.nattwoo.alertavecinal.domain.usecase
 
 import com.nattwoo.alertavecinal.domain.model.AuthError
-import com.nattwoo.alertavecinal.domain.model.IncidentRules
 import com.nattwoo.alertavecinal.domain.model.NewReportDraft
 import com.nattwoo.alertavecinal.domain.model.ReportError
 import com.nattwoo.alertavecinal.domain.model.SubmissionResult
@@ -23,13 +22,11 @@ class CreateReportUseCase(
         return runCatching { incidentRepository.createReport(clean, author) }
     }
 
-    private fun validate(draft: NewReportDraft): ReportError? = when {
-        draft.title.length !in IncidentRules.TITLE_MIN..IncidentRules.TITLE_MAX -> ReportError.InvalidTitle
-        draft.description.length !in IncidentRules.DESCRIPTION_MIN..IncidentRules.DESCRIPTION_MAX ->
-            ReportError.InvalidDescription
-        draft.category == null -> ReportError.MissingCategory
-        draft.location == null -> ReportError.MissingLocation
-        draft.photoReference.isNullOrBlank() -> ReportError.MissingPhoto
-        else -> null
-    }
+    private fun validate(draft: NewReportDraft): ReportError? =
+        ReportValidator.validateTexts(draft.title, draft.description) ?: when {
+            draft.category == null -> ReportError.MissingCategory
+            draft.location == null -> ReportError.MissingLocation
+            draft.photoReference.isNullOrBlank() -> ReportError.MissingPhoto
+            else -> null
+        }
 }

@@ -18,6 +18,11 @@ sealed interface DetailUiState {
         val canConfirm: Boolean
             get() = !isAuthor && !alreadyConfirmed && !incident.pendingSync && incident.status != IncidentStatus.RESOLVED
 
+        /** El autor corrige texto y categoría solo mientras está Pendiente. */
+        val canEdit: Boolean get() = isAuthor && incident.status == IncidentStatus.PENDING
+
+        val canDelete: Boolean get() = isAuthor
+
         /** Siguiente estado que puede asignar el autor, o null si ya está resuelto. */
         val nextStatus: IncidentStatus?
             get() = IncidentStatus.entries.getOrNull(incident.status.ordinal + 1)
@@ -27,4 +32,7 @@ sealed interface DetailUiState {
 
 sealed interface DetailUiEvent {
     data class ShowMessage(val text: String) : DetailUiEvent
+
+    /** El reporte se eliminó: la pantalla se cierra. */
+    data object Deleted : DetailUiEvent
 }

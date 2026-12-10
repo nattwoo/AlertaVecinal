@@ -10,6 +10,7 @@ import com.nattwoo.alertavecinal.data.mapper.toPendingEntity
 import com.nattwoo.alertavecinal.data.remote.FirestoreIncidentDataSource
 import com.nattwoo.alertavecinal.data.remote.FirebaseStorageDataSource
 import com.nattwoo.alertavecinal.domain.model.GeoLocation
+import com.nattwoo.alertavecinal.domain.model.IncidentCategory
 import com.nattwoo.alertavecinal.domain.model.IncidentReport
 import com.nattwoo.alertavecinal.domain.model.IncidentStatus
 import com.nattwoo.alertavecinal.domain.model.NewReportDraft
@@ -56,7 +57,10 @@ class IncidentRepositoryImpl @Inject constructor(
         launch {
             remote.observeNearby(center, radiusKm)
                 .catch { /* Sin conexión o sin permiso: seguimos con la caché local. */ }
-                .collect { dtos -> dao.upsertAll(dtos.map { it.toEntity() }) }
+                .collect { snapshot ->
+                    dao.upsertAll(snapshot.incidents.map { it.toEntity() })
+                    if (snapshot.removedIds.isNotEmpty()) dao.deleteSyncedByIds(snapshot.removedIds.toList())
+                }
         }
         // 2. La UI siempre lee de Room.
         val box = boundingBox(center, radiusKm)
@@ -69,10 +73,16 @@ class IncidentRepositoryImpl @Inject constructor(
         launch {
             remote.observeIncident(id)
                 .catch { }
-                .collect { dto ->
-                    // No pisar un reporte que sigue en cola local.
+                .collect { snapshot ->
                     val local = dao.getById(id)
-                    if (dto != null && local?.pendingSync != true) dao.upsert(dto.toEntity())
+                    // No pisar ni borrar un reporte que sigue en cola local.
+                    if (local?.pendingSync == true) return@collect
+                    val dto = snapshot.incident
+                    when {
+                        dto != null -> dao.upsert(dto.toEntity())
+                        // El servidor confirma que ya no existe: alguien lo eliminó.
+                        snapshot.confirmedByServer && local != null -> dao.deleteById(id)
+                    }
                 }
         }
         dao.observeById(id).map { it?.toDomain() }.collect { send(it) }
@@ -98,6 +108,32 @@ class IncidentRepositoryImpl @Inject constructor(
     override suspend fun updateStatus(incidentId: String, status: IncidentStatus) {
         ensureOnline()
         withTimeout(NETWORK_TIMEOUT_MS) { remote.updateStatus(incidentId, status) }
+    }
+
+    override suspend fun updateReport(
+        incidentId: String,
+        title: String,
+        description: String,
+        category: IncidentCategory,
+    ) {
+        val local = dao.getById(incidentId)
+        // Un reporte en cola solo existe en el teléfono: se corrige ahí y se sube ya corregido.
+        if (local?.pendingSync != true) {
+            ensureOnline()
+            withTimeout(NETWORK_TIMEOUT_MS) { remote.updateReport(incidentId, title, description, category.name) }
+        }
+        dao.updateTexts(incidentId, title, description, category.name)
+    }
+
+    override suspend fun deleteReport(incident: IncidentReport) {
+        val local = dao.getById(incident.id)
+        if (local?.pendingSync != true) {
+            ensureOnline()
+            withTimeout(NETWORK_TIMEOUT_MS) { remote.deleteIncident(incident.id) }
+            photoStorage.deletePhoto(incident.authorId, incident.id)
+        }
+        dao.deleteById(incident.id)
+        local?.localPhotoPath?.let { File(it).delete() }
     }
 
     override suspend fun syncPendingReports(): Int = syncMutex.withLock {
